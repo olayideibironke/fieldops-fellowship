@@ -106,7 +106,7 @@ function RequestsTable({ requests, admin, reload }) {
   }
   return <section className="requests-panel"><div className="requests-head"><div><span className="eyebrow">WORK ORDER PIPELINE</span><h2>Maintenance requests</h2><p>Track issues from first report to resolution.</p></div><div className="table-controls"><div className="searchbox"><Search size={16}/><input placeholder="Search requests" aria-label="Search requests" value={search} onChange={e=>setSearch(e.target.value)}/></div><select className="filter-select" aria-label="Filter requests" value={filter} onChange={e=>setFilter(e.target.value)}>{['All','Open','In progress','Resolved'].map(v=><option key={v}>{v}</option>)}</select></div></div>{error&&<Note kind="warn">{error}</Note>}<div className="table-wrap"><table><thead><tr><th>REQUEST</th><th>CATEGORY</th><th>PRIORITY</th><th>STATUS</th><th>SUBMITTED</th>{admin&&<th>MANAGE</th>}</tr></thead><tbody>{visible.length ? visible.map(r=><tr key={r.id}><td><div className="request-title"><span className="request-symbol">{categoryIcons[r.category]}</span><div><strong>{r.title}</strong><small>{r.city} · #{r.id.slice(0,8)}</small></div></div></td><td>{r.category}</td><td><span className={'priority priority-'+r.priority.toLowerCase()}><span/> {r.priority}</span></td><td><span className={'status-tag status-'+r.status.toLowerCase().replace(' ','-')}>{r.status}</span></td><td className="date-cell">{new Date(r.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</td>{admin&&<td><select aria-label={'Update status for '+r.title} value={r.status} disabled={saving===r.id} onChange={e=>changeStatus(r,e.target.value)}>{['Open','In progress','Resolved'].map(v=><option key={v}>{v}</option>)}</select></td>}</tr>) : <tr><td colSpan={admin?6:5}><div className="table-empty"><ClipboardList size={28}/><strong>No requests to display</strong><span>Create a request or adjust your filters.</span></div></td></tr>}</tbody></table></div><div className="table-footer"><span>Showing {visible.length} of {requests.length} requests</span><span>Access is enforced by the database <ShieldCheck size={15}/></span></div></section>
 }
-function Dashboard({ session }) {
+function Dashboard({ session, onSignOut }) {
   const [profile,setProfile] = useState(null)
   const [requests,setRequests] = useState([])
   const [loading,setLoading] = useState(true)
@@ -114,6 +114,7 @@ function Dashboard({ session }) {
   const [modal,setModal] = useState(false)
   const [nav,setNav] = useState('Overview')
   const [menu,setMenu] = useState(false)
+  const [signingOut,setSigningOut] = useState(false)
   const admin = profile?.role === 'admin'
   async function reload() {
     setError('')
@@ -132,8 +133,22 @@ function Dashboard({ session }) {
     boot()
     return ()=>{mounted=false}
   },[session.user.id])
+  async function handleSignOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      // Sign out this browser first, even if its remote refresh token is stale.
+      const { error } = await supabase.auth.signOut({ scope: 'local' })
+      // Local sign-out clears browser credentials even when token revocation fails.
+      onSignOut()
+      if (error) console.warn('Remote token revocation failed after local sign-out:', error.message)
+    } catch (err) {
+      setError(err?.message || 'Sign out failed. Please try again.')
+      setSigningOut(false)
+    }
+  }
   const firstName=(profile?.display_name||session.user.email?.split('@')[0]||'there').split(' ')[0]
-  return <div className="app-shell"><aside className={'sidebar '+(menu?'sidebar-open':'')}><div className="sidebar-logo"><Logo/><button className="mobile-close" onClick={()=>setMenu(false)} aria-label="Close navigation"><X size={20}/></button></div><div className="workspace-tag"><span className="workspace-icon"><Wrench size={15}/></span><div><strong>FieldOps workspace</strong><small>FELLOWSHIP DEMO</small></div><ChevronDown size={15}/></div><div className="nav-label">WORKSPACE</div><nav>{[{name:'Overview',icon:LayoutDashboard},{name:'Requests',icon:ClipboardList}].map(item=><button key={item.name} onClick={()=>{setNav(item.name);setMenu(false);if(item.name==='Requests')document.getElementById('requests')?.scrollIntoView({behavior:'smooth'})}} className={nav===item.name?'active':''}><item.icon size={19}/>{item.name}{item.name==='Requests'&&<small>{requests.length}</small>}</button>)}</nav><div className="nav-label second">TOOLS</div><div className="sidebar-info"><ShieldCheck size={20}/><strong>Secure by design</strong><p>Every request is protected by database-level access rules.</p></div><div className="sidebar-bottom"><div className="avatar">{firstName.slice(0,1).toUpperCase()}</div><div className="profile-mini"><strong>{profile?.display_name||'Team member'}</strong><small>{admin?'Workspace admin':'Team member'}</small></div><button className="signout" onClick={()=>supabase.auth.signOut()} aria-label="Sign out" title="Sign out"><LogOut size={18}/></button></div></aside>
+  return <div className="app-shell"><aside className={'sidebar '+(menu?'sidebar-open':'')}><div className="sidebar-logo"><Logo/><button className="mobile-close" onClick={()=>setMenu(false)} aria-label="Close navigation"><X size={20}/></button></div><div className="workspace-tag"><span className="workspace-icon"><Wrench size={15}/></span><div><strong>FieldOps workspace</strong><small>FELLOWSHIP DEMO</small></div><ChevronDown size={15}/></div><div className="nav-label">WORKSPACE</div><nav>{[{name:'Overview',icon:LayoutDashboard},{name:'Requests',icon:ClipboardList}].map(item=><button key={item.name} onClick={()=>{setNav(item.name);setMenu(false);if(item.name==='Requests')document.getElementById('requests')?.scrollIntoView({behavior:'smooth'})}} className={nav===item.name?'active':''}><item.icon size={19}/>{item.name}{item.name==='Requests'&&<small>{requests.length}</small>}</button>)}</nav><div className="nav-label second">TOOLS</div><div className="sidebar-info"><ShieldCheck size={20}/><strong>Secure by design</strong><p>Every request is protected by database-level access rules.</p></div><div className="sidebar-bottom"><div className="avatar">{firstName.slice(0,1).toUpperCase()}</div><div className="profile-mini"><strong>{profile?.display_name||'Team member'}</strong><small>{admin?'Workspace admin':'Team member'}</small></div><button type="button" className="signout" onClick={handleSignOut} disabled={signingOut} aria-label={signingOut?"Signing out":"Sign out"} title={signingOut?"Signing out":"Sign out"}><LogOut size={18}/></button></div></aside>
     <main className="main-area"><header className="topbar"><button className="mobile-menu" aria-label="Open menu" onClick={()=>setMenu(true)}><Menu size={22}/></button><span className="breadcrumb">Workspace <span>/</span> {nav}</span><div className="topbar-right"><span className="live-badge"><i/> ALL SYSTEMS READY</span><div className="top-avatar">{firstName.slice(0,1).toUpperCase()}</div></div></header><div className="content"><div className="heading-row"><div><span className="eyebrow"><span className="sunny-dot"/> {today.toUpperCase()}</span><h1>Good to see you, <em>{firstName}.</em></h1><p>{admin?'You have an overview of all maintenance requests across your workspace.':'Here is what is happening with your maintenance requests.'}</p></div><Button icon={Plus} className="primary new-button" onClick={()=>setModal(true)}>New request</Button></div><div className="role-message"><ShieldCheck size={18}/><span><strong>{admin?'Administrator view':'Private user view'}</strong> — {admin?'You can review and update every request.':'You can only view requests you created.'} This is enforced by Supabase RLS.</span></div>{error&&<Note kind="warn">{error}</Note>}{loading?<div className="loading">Loading your workspace…</div>:<><Stats requests={requests}/><div className="work-grid"><div className="hero-panel"><div className="hero-inner"><span className="eyebrow">A CLEARER WAY TO OPERATE</span><h2>Small issues shouldn't<br/>become <em>big problems.</em></h2><p>Log maintenance issues, set priorities, and keep every action moving toward resolution.</p><Button icon={Plus} onClick={()=>setModal(true)}>Submit a request <ArrowRight size={16}/></Button></div><div className="hero-art"><div className="orbit orbit-1"/><div className="orbit orbit-2"/><div className="orbit-center"><Wrench size={42}/></div><div className="orbit-check"><CheckCircle2 size={23}/></div></div></div><WeatherPanel session={session}/></div><div id="requests"><RequestsTable requests={requests} admin={admin} reload={reload}/></div></> }<footer className="app-footer"><span>© 2026 FieldOps · Fellowship showcase</span><span>Built with privacy at the foundation <ShieldCheck size={14}/></span></footer></div></main>{modal&&<NewRequest user={session.user} close={()=>setModal(false)} created={reload}/>}</div>
 }
 function App() {
@@ -146,7 +161,7 @@ function App() {
     return ()=>subscription.unsubscribe()
   },[])
   if(starting)return <div className="loading-screen"><Logo/><span>Opening your workspace…</span></div>
-  return session?<Dashboard session={session}/>:<AuthScreen onAuth={setSession}/>
+  return session?<Dashboard session={session} onSignOut={()=>setSession(null)}/>:<AuthScreen onAuth={setSession}/>
 }
 
 createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>)
