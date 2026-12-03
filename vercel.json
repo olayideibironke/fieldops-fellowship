@@ -1,0 +1,4 @@
+{
+  "framework": "vite",
+  "rewrites": [{ "source": "/app/:path*", "destination": "/index.html" }]
+}
